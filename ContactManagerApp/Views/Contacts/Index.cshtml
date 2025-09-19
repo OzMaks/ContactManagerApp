@@ -1,0 +1,128 @@
+﻿@model IEnumerable<ContactManagerApp.Models.Person>
+
+<h2>Contacts</h2>
+
+<form asp-action="Upload" enctype="multipart/form-data" method="post">
+    @Html.AntiForgeryToken()
+    @Html.ValidationSummary(true, "", new { @class = "text-danger" })
+
+    <input type="file" name="file" />
+    <button type="submit" class="btn btn-primary">Upload CSV</button>
+</form>
+
+<table id="peopleTable" class="table table-bordered table-striped mt-3">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Date of birth</th>
+            <th>Married</th>
+            <th>Phone</th>
+            <th>Salary</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var person in Model)
+        {
+            <tr data-id="@person.Id">
+                <td class="name">@person.Name</td>
+                <td class="dob">@person.DateOfBirth?.ToString("yyyy-MM-dd")</td>
+                <td class="married">
+                    <input type="checkbox" class="married-checkbox" @(person.Married ? "checked" : "") disabled />
+                </td>
+                <td class="phone">@person.Phone</td>
+                <td class="salary">@person.Salary</td>
+                <td>
+                    <button class="btn btn-primary edit-btn">Edit</button>
+                    <button class="btn btn-success save-btn" style="display:none;">Save</button>
+                    <button class="btn btn-secondary cancel-btn" style="display:none;">Cancel</button>
+                    <button class="btn btn-danger delete-btn">Delete</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" />
+
+    <script>
+        $(document).ready(function () {
+            var table = $('#peopleTable').DataTable();
+
+            $('#peopleTable').on('click', '.edit-btn', function () {
+                var row = $(this).closest('tr');
+                row.find('td.name, td.dob, td.phone, td.salary').attr('contenteditable', 'true');
+                row.find('.married-checkbox').prop('disabled', false);
+
+                row.find('.edit-btn').hide();
+                row.find('.save-btn, .cancel-btn').show();
+            });
+
+            $('#peopleTable').on('click', '.cancel-btn', function () {
+                var row = $(this).closest('tr');
+                row.find('td.name').text(row.find('td.name').data('original')).attr('contenteditable', 'false');
+                row.find('td.dob').text(row.find('td.dob').data('original')).attr('contenteditable', 'false');
+                row.find('td.phone').text(row.find('td.phone').data('original')).attr('contenteditable', 'false');
+                row.find('td.salary').text(row.find('td.salary').data('original')).attr('contenteditable', 'false');
+                row.find('.married-checkbox').prop('checked', row.find('.married-checkbox').data('original')).prop('disabled', true);
+
+                row.find('.edit-btn').show();
+                row.find('.save-btn, .cancel-btn').hide();
+            });
+
+            $('#peopleTable').on('click', '.save-btn', function () {
+                var row = $(this).closest('tr');
+                var id = row.data('id');
+                var name = row.find('td.name').text();
+                var dateOfBirth = row.find('td.dob').text();
+                var married = row.find('.married-checkbox').is(':checked');
+                var phone = row.find('td.phone').text();
+                var salary = parseFloat(row.find('td.salary').text());
+
+                if (!name) { alert("Name is required."); return; }
+                if (name.length > 100) { alert("Name cannot exceed 100 characters."); return; }
+                if (phone && phone.length > 20) { alert("Phone cannot exceed 20 characters."); return; }
+                var phonePattern = /^\+?[0-9\s\-()]*$/;
+                if (phone && !phonePattern.test(phone)) { alert("Phone number is invalid."); return; }
+                if (isNaN(salary) || salary < 0) { alert("Salary must be a non-negative number."); return; }
+                if (dateOfBirth && isNaN(Date.parse(dateOfBirth))) { alert("Date of Birth is invalid."); return; }
+
+
+                var token = $('input[name="__RequestVerificationToken"]').val();
+
+                $.post('/Contacts/Update', { __RequestVerificationToken: token, id, name, dateOfBirth, married, phone, salary }, function () {
+                    alert('Updated successfully');
+
+
+                    row.find('td.name, td.dob, td.phone, td.salary').attr('contenteditable', 'false');
+                    row.find('.married-checkbox').prop('disabled', true);
+
+                    row.find('td.name').data('original', name);
+                    row.find('td.dob').data('original', dateOfBirth);
+                    row.find('td.phone').data('original', phone);
+                    row.find('td.salary').data('original', salary);
+                    row.find('.married-checkbox').data('original', married);
+
+                    row.find('.edit-btn').show();
+                    row.find('.save-btn, .cancel-btn').hide();
+                });
+            });
+
+            $('#peopleTable').on('click', '.delete-btn', function () {
+                if (!confirm("Are you sure you want to delete this record?")) return;
+
+                var row = $(this).closest('tr');
+                var id = row.data('id');
+
+                var token = $('input[name="__RequestVerificationToken"]').val();
+
+                $.post('/Contacts/Delete', { __RequestVerificationToken: token, id }, function () {
+                    table.row(row).remove().draw();
+                });
+            });
+        });
+    </script>
+}
